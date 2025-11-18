@@ -1,0 +1,3 @@
+data_dir: ${oc.env:NPX_DATA_DIR,${hydra:runtime.cwd}/data}
+output_dir: ${oc.env:NPX_OUTPUT_DIR,${hydra:runtime.cwd}/outputs}
+log_dir: ${oc.env:NPX_LOG_DIR,${hydra:runtime.cwd}/logs}

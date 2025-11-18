@@ -1,0 +1,11 @@
+defaults:
+  - paths
+  - logging
+  - _self_
+
+seed: 42
+experiment_name: dev
+
+hydra:
+  run:
+    dir: outputs/${now:%Y-%m-%d}/${hydra.job.name}

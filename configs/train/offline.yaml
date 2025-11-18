@@ -1,0 +1,7 @@
+defaults:
+  - config
+
+offline:
+  batch_size: 16
+  epochs: 5
+  lr: 0.001

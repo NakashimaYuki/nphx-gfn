@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(conda env create:*)",
+      "Bash(conda env remove:*)",
+      "Bash(conda activate:*)",
+      "Bash(conda list:*)",
+      "Bash(conda env list:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

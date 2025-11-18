@@ -1,0 +1,7 @@
+defaults:
+  - config
+
+trainer:
+  max_nodes: 64
+  lr: 0.001
+  device: cpu

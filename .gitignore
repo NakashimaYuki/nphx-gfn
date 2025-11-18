@@ -1,0 +1,15 @@
+# Python / build
+__pycache__/
+*.pyc
+.build/
+dist/
+# Data / models
+data/raw/
+data/interim/
+data/processed/
+outputs/
+checkpoints/
+# VSCode
+.vscode/
+# DVC cache (if enabled)
+.dvc/

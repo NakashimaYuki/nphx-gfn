@@ -1,0 +1,2 @@
+[console_scripts]
+npx-gfn = npx_gfn.cli:run_cli

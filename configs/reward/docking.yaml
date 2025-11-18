@@ -1,0 +1,4 @@
+cache_dir: outputs/docking_cache
+top_p: 0.1
+posebusters:
+  distance_threshold: 0.7

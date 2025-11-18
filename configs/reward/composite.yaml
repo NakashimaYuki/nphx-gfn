@@ -1,0 +1,8 @@
+prior:
+  temperature: 1.0
+npl:
+  weight: 0.5
+sa:
+  weight: 0.3
+composer:
+  temperature: 1.0
