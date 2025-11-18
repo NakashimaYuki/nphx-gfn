@@ -20,6 +20,6 @@
 - [x] F6 – Replace Chem.DataStructs Tanimoto import with rdkit.DataStructs (add regression)
 
 # Immediate Action Items
-- [ ] R1 – Run a 200-step SubTB training smoke with metrics logging enabled (outputs/metrics/tracer.jsonl)
-- [ ] R2 – Generate the corresponding HTML board (outputs/viz/tracer.html) and verify contents
-- [ ] R3 – Commit the current snapshot (all files tracked) to initialize git history
+- [x] R1 – Run a 200-step SubTB training smoke with metrics logging enabled (outputs/metrics/tracer.jsonl)
+- [x] R2 – Generate the corresponding HTML board (outputs/viz/tracer.html) and verify contents
+- [x] R3 – Commit the current snapshot (all files tracked) to initialize git history
