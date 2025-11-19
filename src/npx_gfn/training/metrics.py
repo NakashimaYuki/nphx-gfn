@@ -86,7 +86,20 @@ class MetricsLogger:
         self.sample_size = sample_size
         self.reference = reference
 
-    def log(self, step: int, smiles_list: Sequence[str], rewards: Sequence[float], steps: Sequence[int]) -> Path:
+    def log(
+        self,
+        step: int,
+        smiles_list: Sequence[str],
+        rewards: Sequence[float],
+        steps: Sequence[int],
+        *,
+        filtered_rate: float = 0.0,
+        rejected_rate: float = 0.0,
+        reward_std: float = 0.0,
+        reward_p25: float = 0.0,
+        reward_p50: float = 0.0,
+        reward_p75: float = 0.0,
+    ) -> Path:
         valid, unique = _valid_and_unique(smiles_list)
         avg_reward = float(np.mean(rewards)) if rewards else 0.0
         avg_steps = float(np.mean(steps)) if steps else 0.0
@@ -113,6 +126,12 @@ class MetricsLogger:
             "avg_steps": avg_steps,
             "kl_global": kl_global,
             "kl_context": kl_context,
+            "filtered_rate": filtered_rate,
+            "rejected_rate": rejected_rate,
+            "reward_std": reward_std,
+            "reward_p25": reward_p25,
+            "reward_p50": reward_p50,
+            "reward_p75": reward_p75,
         }
         with self.log_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(payload) + "\n")

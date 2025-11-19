@@ -23,3 +23,9 @@
 - [x] R1 – Run a 200-step SubTB training smoke with metrics logging enabled (outputs/metrics/tracer.jsonl)
 - [x] R2 – Generate the corresponding HTML board (outputs/viz/tracer.html) and verify contents
 - [x] R3 – Commit the current snapshot (all files tracked) to initialize git history
+
+# Next Steps (P0/P1/P2)
+- [x] P0 – Fix KL(Global/Context) visualization (ensure refdist provided, NaN handling, add kl_context plot)
+- [x] P1 – Add filtered/rejected action rates to metrics logging and board
+- [x] P1 – Provide prior bias normalization modes (none/zero_mean) and config toggle
+- [x] P2 – Record reward std/quantiles, render as band plots on board

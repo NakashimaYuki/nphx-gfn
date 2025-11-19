@@ -1,0 +1,7 @@
+{
+  "categories": ["C", "N", "O", "S", "P", "F", "Cl", "Br", "I"],
+  "alpha": 0.5,
+  "backoff_weight": 0.25,
+  "counts": {},
+  "global_counts": [0, 0, 0, 0, 0, 0, 0, 0, 0]
+}

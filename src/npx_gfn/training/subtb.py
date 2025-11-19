@@ -7,6 +7,7 @@ import math
 from dataclasses import dataclass
 from typing import Callable, Tuple
 
+import numpy as np
 import torch
 from torch import nn
 from torch.distributions import Categorical
@@ -35,6 +36,7 @@ class SubTBConfig:
     metrics_refdist_path: str | None = None
     prior_bias_scale: float = 0.0
     prior_bias_refdist_path: str | None = None
+    prior_bias_norm: str = "none"  # none or zero_mean
 
 
 class SubTBTrainer:
@@ -67,6 +69,7 @@ class SubTBTrainer:
         self.prior_refdist: ReferenceDistribution | None = None
         if config.prior_bias_scale > 0 and config.prior_bias_refdist_path:
             self.prior_refdist = ReferenceDistribution.load(config.prior_bias_refdist_path)
+        self.prior_bias_norm = config.prior_bias_norm.lower()
 
     def rollout(self, eval_mode: bool = False) -> dict[str, torch.Tensor | float | str | int]:
         state = self.env.reset()
@@ -74,6 +77,9 @@ class SubTBTrainer:
         log_flow = None
         done = False
         grad_ctx = torch.inference_mode() if eval_mode else contextlib.nullcontext()
+        filtered_actions = 0
+        rejected_actions = 0
+        action_steps = 0
         with grad_ctx:
             while not done:
                 smiles = state.to_smiles()
@@ -99,6 +105,7 @@ class SubTBTrainer:
                 site_mask_tensor[:limit] = torch.from_numpy(np_mask[:limit]).to(self.device)
                 site_mask = site_mask_tensor & node_mask.squeeze(0).bool()
                 if not site_mask.any():
+                    rejected_actions += 1
                     state, done, _ = self.env.step(state, (ActionMode.TERMINATE, -1, -1))
                     break
                 site_logits = mask_logits(outputs["site_logits"], site_mask)
@@ -114,12 +121,14 @@ class SubTBTrainer:
                     per_site_mask = self.env.valid_substitution_mask(state, site)
                     per_site_tensor = torch.from_numpy(per_site_mask).to(self.device)
                     if not per_site_tensor.any():
+                        rejected_actions += 1
                         state, done, _ = self.env.step(state, (ActionMode.TERMINATE, -1, -1))
                         break
                     content_mask[: self.num_substitution] = per_site_tensor
                 else:
                     fragment_mask = torch.from_numpy(masks.fragment_mask).to(self.device)
                     if not fragment_mask.any():
+                        rejected_actions += 1
                         state, done, _ = self.env.step(state, (ActionMode.TERMINATE, -1, -1))
                         break
                     content_mask[self.content_offset : self.content_offset + self.num_fragments] = fragment_mask
@@ -144,7 +153,10 @@ class SubTBTrainer:
                 else:
                     env_choice = content_sample - self.content_offset
 
-                state, done, _ = self.env.step(state, (mode, site, env_choice))
+                state, done, info = self.env.step(state, (mode, site, env_choice))
+                action_steps += 1
+                if info.get("filtered"):
+                    filtered_actions += 1
 
         reward_value = max(self.reward_fn(state), self.reward_epsilon)
         reward_tensor = torch.tensor(reward_value, device=self.device)
@@ -155,6 +167,9 @@ class SubTBTrainer:
             "reward_value": reward_value,
             "smiles": state.to_smiles(),
             "steps": state.step_count,
+            "filtered_actions": filtered_actions,
+            "rejected_actions": rejected_actions,
+            "action_steps": action_steps,
         }
 
     def train_step(self, trajectories: int = 4) -> float:
@@ -173,27 +188,49 @@ class SubTBTrainer:
         self.training_steps += 1
         if self.metrics_logger and self.metrics_interval > 0:
             if self.training_steps % self.metrics_interval == 0:
-                smiles, rewards, steps = self._sample_episodes(self.metrics_logger.sample_size)
+                sample = self._sample_episodes(self.metrics_logger.sample_size)
+                smiles, rewards, steps = sample["smiles"], sample["rewards"], sample["steps"]
+                filtered_rates = sample["filtered_rates"]
+                rejected_rates = sample["rejected_rates"]
+                reward_std = float(np.std(rewards)) if rewards else 0.0
+                percentiles = np.percentile(rewards, [25, 50, 75]).tolist() if rewards else [0.0, 0.0, 0.0]
                 self.metrics_logger.log(
                     step=self.training_steps,
                     smiles_list=smiles,
                     rewards=rewards,
                     steps=steps,
+                    filtered_rate=float(np.mean(filtered_rates)) if filtered_rates else 0.0,
+                    rejected_rate=float(np.mean(rejected_rates)) if rejected_rates else 0.0,
+                    reward_std=reward_std,
+                    reward_p25=percentiles[0],
+                    reward_p50=percentiles[1],
+                    reward_p75=percentiles[2],
                 )
         return float(loss.item())
 
-    def _sample_episodes(self, count: int) -> Tuple[list[str], list[float], list[int]]:
+    def _sample_episodes(self, count: int) -> dict[str, list]:
         smiles: list[str] = []
         rewards: list[float] = []
         steps: list[int] = []
+        filtered_rates: list[float] = []
+        rejected_rates: list[float] = []
         self.policy.eval()
         for _ in range(count):
             traj = self.rollout(eval_mode=True)
             smiles.append(traj["smiles"])  # type: ignore[index]
             rewards.append(float(traj["reward_value"]))  # type: ignore[index]
             steps.append(int(traj["steps"]))  # type: ignore[index]
+            total_actions = max(1, int(traj["action_steps"]))  # type: ignore[index]
+            filtered_rates.append(float(traj["filtered_actions"]) / total_actions)  # type: ignore[index]
+            rejected_rates.append(float(traj["rejected_actions"]) / total_actions)  # type: ignore[index]
         self.policy.train()
-        return smiles, rewards, steps
+        return {
+            "smiles": smiles,
+            "rewards": rewards,
+            "steps": steps,
+            "filtered_rates": filtered_rates,
+            "rejected_rates": rejected_rates,
+        }
 
     def _prior_bias_for_site(self, state: FactorizedState, site_idx: int) -> torch.Tensor | None:
         if not self.prior_refdist or self.config.prior_bias_scale <= 0:
@@ -215,4 +252,6 @@ class SubTBTrainer:
             prob = dist.get(atom, global_dist.get(atom, 1.0 / self.num_substitution))
             prob = max(prob, 1e-6)
             bias[idx] = scale * math.log(prob)
+        if self.prior_bias_norm == "zero_mean":
+            bias = bias - bias.mean()
         return bias
